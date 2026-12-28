@@ -1,7 +1,38 @@
 import os
+import urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from google import genai
 from google.genai import types
+
+RSS_FEEDS = {
+    "World News": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en",
+    "India News": "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en",
+    "AI & Technology": "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en",
+    "Business & Startups": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
+    "Sports": "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en",
+    "Entertainment": "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-US&gl=US&ceid=US:en",
+    "Science": "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en",
+}
+
+def fetch_live_headlines(max_per_category=5):
+    lines = []
+    for category, url in RSS_FEEDS.items():
+        lines.append(f"\n### {category}")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                xml_data = resp.read()
+            root = ET.fromstring(xml_data)
+            items = root.findall(".//item")[:max_per_category]
+            for item in items:
+                title = item.findtext("title", "").strip()
+                link = item.findtext("link", "").strip()
+                pub_date = item.findtext("pubDate", "").strip()
+                lines.append(f"- {title} | Date: {pub_date} | Link: {link}")
+        except Exception as e:
+            lines.append(f"- (Could not fetch feed: {e})")
+    return "\n".join(lines)
 
 def main():
     # Initialize Gemini client (reads GEMINI_API_KEY from GitHub Secrets)
@@ -13,12 +44,16 @@ def main():
     date_str = now.strftime("%B %d, %Y")
     file_date = now.strftime("%Y-%m-%d")
 
+    live_news = fetch_live_headlines(max_per_category=5)
+
     prompt = f"""
 Act as my Global Trending News Researcher and Viral Social Media Content Creator.
-Today's date is {date_str}. Research the top trending topics from India and around the world from the last 24 hours.
-My target audience is English-speaking people globally.
+Today's date is {date_str}. Below are today's real, live headlines, publication dates, and source links from Google News RSS feeds.
 
-Find 10 trending topics covering:
+{live_news}
+
+My target audience is English-speaking people globally.
+Using ONLY the verified stories above (do not invent facts, dates, or links), select 10 trending topics covering:
 1. Breaking and interesting world news.
 2. India news.
 3. Artificial Intelligence and technology.
@@ -27,7 +62,7 @@ Find 10 trending topics covering:
 6. Science and amazing discoveries.
 7. Viral internet stories.
 
-For each topic, provide verified facts, background, source links with publication dates, and why people are discussing it.
+For each topic, provide verified facts from the headline/context, why people are discussing it, publication date, and the exact source link provided.
 Then select the TOP 3 stories with the highest potential for audience engagement.
 
 For the #1 best story, create:
@@ -40,19 +75,17 @@ For the #1 best story, create:
 - 5 AI image-generation prompts.
 
 DESIGN STYLE: Premium 3D creative, cinematic visuals, vibrant colours, professional typography and realistic illustrations.
-IMPORTANT: Write natural, simple English suitable for international readers. Verify current information using Google Search, avoid misinformation, and never invent facts.
+IMPORTANT: Write natural, simple English suitable for international readers. Never invent facts or links.
 """
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
         contents=prompt,
         config=types.GenerateContentConfig(
-            tools=[{"google_search": {}}],  # Enables live web verification
             temperature=0.7,
         ),
     )
 
-    # Ensure output directory exists
     os.makedirs("output", exist_ok=True)
     output_path = f"output/{file_date}-trending-brief.md"
 
