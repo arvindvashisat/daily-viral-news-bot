@@ -44,7 +44,7 @@ IMPORTANT: Write natural, simple English suitable for international readers. Ver
 """
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash",
         contents=prompt,
         config=types.GenerateContentConfig(
             tools=[{"google_search": {}}],  # Enables live web verification
