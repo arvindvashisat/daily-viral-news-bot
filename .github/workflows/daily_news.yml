@@ -1,0 +1,39 @@
+name: Daily Global Trending News Bot
+
+on:
+  schedule:
+    # Runs at 02:30 UTC every day (08:00 AM IST)
+    - cron: '30 2 * * *'
+  workflow_dispatch: # Lets you click "Run workflow" manually to test
+
+permissions:
+  contents: write # Allows the workflow to commit the generated file
+
+jobs:
+  generate-daily-brief:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Trending News & Viral Content Generator
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/generate_content.py
+
+      - name: Commit and push daily brief
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add output/
+          git diff --staged --quiet || git commit -m "Add daily trending brief for $(date +'%Y-%m-%d')"
+          git push
